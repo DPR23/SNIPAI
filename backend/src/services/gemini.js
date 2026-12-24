@@ -18,18 +18,35 @@ const INSTRUCTIONS = {
 let client;
 function getClient() {
   if (!env.geminiApiKey) throw new HttpError(503, 'AI features are not set up on this server.');
-  client ??= new GoogleGenAI({ apiKey: env.geminiApiKey });
+  client ??= new GoogleGenAI({
+    apiKey: env.geminiApiKey,
+    // The library defaults to v1, but this app has always used v1beta.
+    apiVersion: 'v1beta',
+    // Gemini is often busy for a second or two, so try again before giving up.
+    httpOptions: { retryOptions: { attempts: 3 } },
+  });
   return client;
 }
 
-// Turns Gemini's errors into ones a user can act on.
+// Turns Gemini's errors into ones that say what to do about them.
 function toHttpError(err) {
   if (err instanceof HttpError) return err;
   console.error('Gemini error:', err.status, err.message);
+
+  const isKeyProblem = [401, 403].includes(err.status) || /api[ _]key/i.test(err.message);
+  if (isKeyProblem) {
+    return new HttpError(503, 'Gemini refused this server’s API key. The site owner needs to check it.');
+  }
+  if (err.status === 404) {
+    return new HttpError(503, `Gemini has no model called “${env.geminiModel}”. The site owner needs to change it.`);
+  }
   if (err.status === 429) {
     return new HttpError(429, 'The AI has reached its usage limit. Please try again in a minute.');
   }
-  return new HttpError(503, 'The AI is not available right now. Please try again shortly.');
+  if (err.status >= 500) {
+    return new HttpError(503, 'Gemini is very busy right now. Please try again in a minute.');
+  }
+  return new HttpError(503, `The AI could not answer (Gemini error ${err.status || 'unknown'}).`);
 }
 
 // Yields the answer piece by piece as Gemini writes it.
