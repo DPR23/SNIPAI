@@ -1,33 +1,29 @@
-const express = require('express');
 const mongoose = require('mongoose');
-const cors = require('cors');
-require('dotenv').config();
+const env = require('./src/config/env');
+const createApp = require('./src/app');
 
-const app = express();
-const PORT = process.env.PORT || 5000;
+async function start() {
+  await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 10_000 });
+  console.log('Connected to MongoDB');
 
-// Middleware
-app.use(cors());
-app.use(express.json());
-
-// Routes
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/snippets', require('./routes/snippets'));
-app.use('/api/ai', require('./routes/ai'));
-
-// Basic health check route
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', message: 'Server is running' });
-});
-
-// Database Connection
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => {
-    console.log('Connected to MongoDB');
-    app.listen(PORT, () => {
-      console.log(`Server running on port ${PORT}`);
-    });
-  })
-  .catch((err) => {
-    console.error('MongoDB connection error:', err);
+  const server = createApp().listen(env.port, () => {
+    console.log(`Server running on port ${env.port}`);
   });
+
+  // The host sends SIGTERM before replacing this server with a new version.
+  // Finish the requests in progress, then close the database connection.
+  const shutdown = () => {
+    server.close(async () => {
+      await mongoose.disconnect();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+start().catch((err) => {
+  console.error('Could not start the server:', err.message);
+  process.exit(1);
+});
