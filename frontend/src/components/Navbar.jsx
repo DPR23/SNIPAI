@@ -1,48 +1,33 @@
-import { useContext } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AuthContext } from '../context/AuthContext';
-import { Code2, LogOut } from 'lucide-react';
+import { Code2, LogOut, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
 
 export default function Navbar() {
-  const { user, logout } = useContext(AuthContext);
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  const { user, logout } = useAuth();
 
   return (
-    <nav className="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-black/5">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center">
-            <Link to="/" className="flex items-center gap-2">
-              <div className="bg-black text-white p-1.5 rounded-lg">
-                <Code2 className="w-5 h-5" />
-              </div>
-              <span className="font-semibold text-xl tracking-tight text-black">SnipAI</span>
+    <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white/85 backdrop-blur">
+      <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <Link to="/" className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+          <span className="rounded-lg bg-ink p-1.5 text-white">
+            <Code2 className="size-5" aria-hidden="true" />
+          </span>
+          SnipAI
+        </Link>
+        {user ? (
+          <div className="flex items-center gap-2 sm:gap-4">
+            <span className="hidden max-w-40 truncate text-sm text-neutral-600 sm:block">{user.username}</span>
+            <Link to="/new" className="btn btn-dark">
+              <Plus className="size-4" aria-hidden="true" /> New snippet
             </Link>
+            <button type="button" className="icon-btn" onClick={logout} aria-label="Sign out" title="Sign out">
+              <LogOut className="size-5" />
+            </button>
           </div>
-          <div className="flex items-center gap-6">
-            {user ? (
-              <>
-                <span className="text-sm font-medium text-gray-500 hidden sm:block">Hello, {user.username || 'User'}</span>
-                <Link to="/new" className="bg-black text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-gray-800 transition-colors">
-                  New Snippet
-                </Link>
-                <button onClick={handleLogout} className="text-gray-400 hover:text-black transition-colors">
-                  <LogOut className="w-5 h-5" />
-                </button>
-              </>
-            ) : (
-              <Link to="/login" className="text-sm font-medium text-black hover:text-gray-600 transition-colors">
-                Sign In
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
-    </nav>
+        ) : (
+          <Link to="/login" className="text-sm font-medium hover:underline">Sign in</Link>
+        )}
+      </nav>
+    </header>
   );
 }

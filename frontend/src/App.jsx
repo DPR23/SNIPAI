@@ -1,44 +1,36 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useContext } from 'react';
-import { AuthProvider, AuthContext } from './context/AuthContext';
+import { lazy, Suspense } from 'react';
+import { Route, Routes } from 'react-router-dom';
+import ProtectedRoute from './auth/ProtectedRoute';
 import Navbar from './components/Navbar';
-import Login from './pages/Login';
-import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
-import Editor from './pages/Editor';
+import Login from './pages/Login';
+import NotFound from './pages/NotFound';
+import Register from './pages/Register';
 
-const ProtectedRoute = ({ children }) => {
-  const { token, loading } = useContext(AuthContext);
-  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
-  if (!token) return <Navigate to="/login" />;
-  return children;
-};
+// These two pages need the code editor and the Markdown reader, so they are
+// downloaded only when someone opens them.
+const Editor = lazy(() => import('./pages/Editor'));
+const SharedSnippet = lazy(() => import('./pages/SharedSnippet'));
 
-function AppRoutes() {
+export default function App() {
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="flex min-h-dvh flex-col">
       <Navbar />
-      <main className="flex-1 w-full mx-auto p-4 sm:p-6 lg:p-8 w-full max-w-7xl">
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/new" element={<ProtectedRoute><Editor /></ProtectedRoute>} />
-          <Route path="/edit/:id" element={<ProtectedRoute><Editor /></ProtectedRoute>} />
-        </Routes>
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-8 sm:px-6">
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/s/:shareId" element={<SharedSnippet />} />
+            <Route element={<ProtectedRoute />}>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/new" element={<Editor />} />
+              <Route path="/edit/:id" element={<Editor />} />
+            </Route>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </main>
     </div>
   );
 }
-
-function App() {
-  return (
-    <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </AuthProvider>
-  );
-}
-
-export default App;
