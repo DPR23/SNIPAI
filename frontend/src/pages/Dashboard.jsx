@@ -1,75 +1,143 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import axios from 'axios';
-import { Search, Code2, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Code2, Plus, Search, SearchX, Sparkles, Star, WifiOff } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import Message from '../components/Message';
+import SnippetCard from '../components/SnippetCard';
+import { useDebounce } from '../hooks/useDebounce';
+import { useSnippetList, useToggleFavorite } from '../hooks/useSnippets';
+import { errorMessage } from '../lib/api';
+import { LANGUAGES } from '../lib/languages';
+
+const GRID = 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3';
 
 export default function Dashboard() {
-  const [snippets, setSnippets] = useState([]);
-  const [search, setSearch] = useState('');
+  // The filters live in the address bar, so Back, refresh and bookmarks work.
+  const [params, setParams] = useSearchParams();
+  const filters = Object.fromEntries(params);
+  const isSmart = filters.mode === 'smart';
+
+  const [search, setSearch] = useState(filters.q ?? '');
+  // Smart searches use the AI allowance, so wait a little longer for those.
+  const settledSearch = useDebounce(search, isSmart ? 700 : 300);
+
+  const setFilter = (name, value) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      // A new filter means a new list, so start from its first page.
+      if (name !== 'page') next.delete('page');
+      return next;
+    }, { replace: name !== 'page' });
+  };
 
   useEffect(() => {
-    const fetchSnippets = async () => {
-      try {
-        const res = await axios.get('https://snipai.onrender.com/api/snippets');
-        setSnippets(res.data);
-      } catch (err) {
-        console.error('Failed to fetch snippets', err);
-      }
-    };
-    fetchSnippets();
-  }, []);
+    if (settledSearch.trim() !== (params.get('q') ?? '')) setFilter('q', settledSearch.trim());
+    // Only typing should trigger this, not every change of address.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settledSearch]);
 
-  const filteredSnippets = snippets.filter(s => 
-    s.title.toLowerCase().includes(search.toLowerCase()) || 
-    s.tags.some(t => t.toLowerCase().includes(search.toLowerCase()))
-  );
+  const { data, error, isPending, isError, isPlaceholderData, refetch } = useSnippetList(filters);
+  const toggleFavorite = useToggleFavorite();
+  const hasFilters = Boolean(filters.q || filters.language || filters.favorite);
+
+  const clearFilters = () => {
+    setSearch('');
+    setParams({});
+  };
 
   return (
-    <div className="max-w-5xl mx-auto py-8">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-12 gap-6">
-        <h1 className="text-4xl font-semibold tracking-tight text-black">Snippets</h1>
-        <div className="relative w-full sm:w-auto">
-          <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+    <>
+      <div className="mb-6 flex items-baseline justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight">Snippets</h1>
+        {data && <p className="text-sm text-neutral-500">{data.total} {data.total === 1 ? 'snippet' : 'snippets'}</p>}
+      </div>
+
+      <div className="mb-8 flex flex-col gap-3 md:flex-row">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
           <input
-            type="text"
-            placeholder="Search by title or tag..."
-            className="pl-12 pr-4 py-3 bg-gray-50 border-none rounded-full focus:bg-white focus:ring-1 focus:ring-black outline-none w-full sm:w-72 transition-all text-sm"
+            type="search"
+            className="field pl-11"
+            aria-label="Search your snippets"
+            placeholder={isSmart ? 'Describe it, e.g. “code that sorts dates”' : 'Search titles, tags and code'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={`btn ${isSmart ? 'btn-dark' : 'btn-light'}`}
+            aria-pressed={isSmart}
+            title="Search by meaning instead of exact words"
+            onClick={() => setFilter('mode', isSmart ? '' : 'smart')}
+          >
+            <Sparkles className="size-4" aria-hidden="true" /> Smart search
+          </button>
+          <button
+            type="button"
+            className={`btn ${filters.favorite ? 'btn-dark' : 'btn-light'}`}
+            aria-pressed={Boolean(filters.favorite)}
+            onClick={() => setFilter('favorite', filters.favorite ? '' : 'true')}
+          >
+            <Star className="size-4" aria-hidden="true" /> Favourites
+          </button>
+          <select
+            className="btn btn-light"
+            aria-label="Language"
+            value={filters.language ?? ''}
+            onChange={(e) => setFilter('language', e.target.value)}
+          >
+            <option value="">All languages</option>
+            {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </div>
       </div>
 
-      {snippets.length === 0 ? (
-        <div className="text-center py-32">
-          <div className="bg-gray-50 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Code2 className="w-8 h-8 text-gray-400" />
-          </div>
-          <h3 className="text-xl font-semibold text-black mb-2">No snippets found</h3>
-          <p className="text-gray-500 mb-8 max-w-sm mx-auto">Store your most important code blocks and learn from them using AI.</p>
-          <Link to="/new" className="inline-flex items-center gap-2 bg-black text-white px-6 py-3 rounded-full hover:bg-gray-800 transition-colors font-medium">
-            <Plus className="w-5 h-5" /> Create Snippet
-          </Link>
+      {data?.notice && <p role="status" className="mb-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{data.notice}</p>}
+
+      {isPending && (
+        <div className={GRID} role="status" aria-label="Loading your snippets">
+          {[1, 2, 3].map((n) => <div key={n} className="h-64 animate-pulse rounded-2xl bg-neutral-200/70" />)}
         </div>
+      )}
+
+      {isError && !data && (
+        <Message icon={WifiOff} title="Your snippets didn’t load" action={<button type="button" className="btn btn-dark" onClick={() => refetch()}>Try again</button>}>
+          {errorMessage(error)}
+        </Message>
+      )}
+
+      {data?.items.length === 0 && (hasFilters ? (
+        <Message icon={SearchX} title="Nothing matches" action={<button type="button" className="btn btn-light" onClick={clearFilters}>Clear filters</button>}>
+          Try other words, or remove a filter.
+        </Message>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredSnippets.map((snippet) => (
-            <Link to={`/edit/${snippet._id}`} key={snippet._id} className="block group">
-              <div className="bg-white p-6 rounded-[1.5rem] border border-gray-100 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-gray-200 transition-all h-full flex flex-col">
-                <h3 className="font-semibold text-xl text-black mb-3 truncate group-hover:underline underline-offset-4">{snippet.title}</h3>
-                <div className="flex items-center gap-2 mb-6">
-                  <span className="px-3 py-1 bg-gray-100 text-xs rounded-full font-medium text-black tracking-wide uppercase">{snippet.language}</span>
-                </div>
-                <div className="flex flex-wrap gap-2 mt-auto">
-                  {snippet.tags.map((tag, idx) => (
-                    <span key={idx} className="px-3 py-1 bg-white border border-gray-200 text-gray-600 text-xs rounded-full">#{tag}</span>
-                  ))}
-                </div>
-              </div>
-            </Link>
+        <Message icon={Code2} title="Save your first snippet" action={<Link to="/new" className="btn btn-dark"><Plus className="size-4" aria-hidden="true" /> New snippet</Link>}>
+          Keep a piece of code you’re likely to need again, and let AI write the notes.
+        </Message>
+      ))}
+
+      {data?.items.length > 0 && (
+        <div className={`${GRID} transition-opacity ${isPlaceholderData ? 'opacity-50' : ''}`}>
+          {data.items.map((snippet) => (
+            <SnippetCard key={snippet._id} snippet={snippet} onToggleFavorite={toggleFavorite.mutate} />
           ))}
         </div>
       )}
-    </div>
+
+      {data?.totalPages > 1 && (
+        <nav className="mt-10 flex items-center justify-center gap-4" aria-label="Pages">
+          <button type="button" className="icon-btn" aria-label="Previous page" disabled={data.page <= 1} onClick={() => setFilter('page', String(data.page - 1))}>
+            <ChevronLeft className="size-5" />
+          </button>
+          <span className="text-sm text-neutral-600 tabular-nums">Page {data.page} of {data.totalPages}</span>
+          <button type="button" className="icon-btn" aria-label="Next page" disabled={data.page >= data.totalPages} onClick={() => setFilter('page', String(data.page + 1))}>
+            <ChevronRight className="size-5" />
+          </button>
+        </nav>
+      )}
+    </>
   );
 }
