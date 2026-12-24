@@ -1,8 +1,9 @@
-const { GoogleGenAI } = require('@google/genai');
+const { GoogleGenAI, ThinkingLevel } = require('@google/genai');
 const env = require('../config/env');
 const HttpError = require('../utils/HttpError');
 
 const EMBEDDING_SIZE = 768;
+const TIME_LIMIT_MS = 60_000;
 
 const INSTRUCTIONS = {
   explain:
@@ -51,19 +52,31 @@ function toHttpError(err) {
 
 // Yields the answer piece by piece as Gemini writes it.
 async function* streamAnswer({ action, code, language, signal }) {
+  const timeLimit = AbortSignal.timeout(TIME_LIMIT_MS);
+  let isEmpty = true;
   try {
     const stream = await getClient().models.generateContentStream({
       model: env.geminiModel,
       contents: `Language: ${language}\n\nCode:\n${code}`,
       // Keeping the instructions apart from the code makes it harder for text
       // inside a snippet to change what the AI was asked to do.
-      config: { systemInstruction: INSTRUCTIONS[action], abortSignal: signal },
+      config: {
+        systemInstruction: INSTRUCTIONS[action],
+        // Gemini reasons before it writes. A low level means a much shorter
+        // wait, and is plenty for a snippet.
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        abortSignal: signal ? AbortSignal.any([signal, timeLimit]) : timeLimit,
+      },
     });
     for await (const chunk of stream) {
-      if (chunk.text) yield chunk.text;
+      if (!chunk.text) continue;
+      isEmpty = false;
+      yield chunk.text;
     }
+    if (isEmpty) throw new HttpError(503, 'The AI sent back an empty answer. Please try again.');
   } catch (err) {
     if (signal?.aborted) return;
+    if (timeLimit.aborted) throw new HttpError(503, 'The AI took too long. Please try again.');
     throw toHttpError(err);
   }
 }

@@ -34,7 +34,7 @@ export default function AiPanel({ stream, notes, isStale, canAsk, onAsk }) {
           </p>
         )}
         {text && <Markdown>{text}</Markdown>}
-        {runningAction && !text && <p className="animate-pulse text-sm text-neutral-500">Reading your code…</p>}
+        {runningAction && !text && <p className="animate-pulse text-sm text-neutral-500">Reading your code. This usually takes a few seconds…</p>}
         {!runningAction && !text && !error && (
           <p className="text-sm text-neutral-500">
             Ask what this code does, or have it checked for bugs. The answer is saved with your snippet.
