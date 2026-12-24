@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, errorMessage } from '../lib/api';
+import { api, errorMessage, VersionMismatchError } from '../lib/api';
 
 const LISTS = ['snippets', 'list'];
 const one = (id) => ['snippets', 'one', id];
@@ -8,7 +8,13 @@ const one = (id) => ['snippets', 'one', id];
 export function useSnippetList(filters) {
   return useQuery({
     queryKey: [...LISTS, filters],
-    queryFn: async ({ signal }) => (await api.get('/snippets', { params: filters, signal })).data,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get('/snippets', { params: filters, signal });
+      // The site and the server deploy separately, so for a few minutes one can
+      // be newer than the other. Show a message instead of crashing.
+      if (!Array.isArray(data?.items)) throw new VersionMismatchError();
+      return data;
+    },
     // Keep showing the old page while the next one loads, instead of flashing.
     placeholderData: keepPreviousData,
   });

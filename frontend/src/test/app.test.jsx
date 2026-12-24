@@ -54,6 +54,11 @@ describe('dashboard', () => {
     expect(await screen.findByText('Binary search')).toBeTruthy();
   });
 
+  test('a reply from an older server version shows a message, not a crash', async () => {
+    renderApp({ server: () => ({ data: [card()] }) });
+    expect(await screen.findByText(/server is being updated/)).toBeTruthy();
+  });
+
   test('typing sends one search, not one per letter', async () => {
     const searches = [];
     renderApp({ server: ({ params }) => { if (params.q) searches.push(params.q); return { data: listOf(card()) }; } });

@@ -53,7 +53,12 @@ api.interceptors.response.use(
   },
 );
 
+export class VersionMismatchError extends Error {}
+
 export function errorMessage(error) {
+  if (error instanceof VersionMismatchError) {
+    return 'The server is being updated. Please try again in a few minutes.';
+  }
   if (error.response?.data?.message) return error.response.data.message;
   if (error.isAxiosError && !error.response) {
     return 'Could not reach the server. Check your connection and try again.';
